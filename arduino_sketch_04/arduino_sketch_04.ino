@@ -81,11 +81,7 @@ void zeigeWert(int i) {
 
   display.setFont(u8g2_font_4x6_tf);   // kleine Schrift, damit die Adresse passt
   display.setCursor(0, 46);
-  if (WiFi.status() == WL_CONNECTED) {
-    display.print(WiFi.localIP());
-  } else {
-    display.print("kein WLAN");
-  }
+  display.print(WiFi.softAPIP());      // 192.168.4.1
   display.sendBuffer();
 }
 
@@ -107,7 +103,25 @@ void sendeSeite() {
   }
   seite += "<h2>Nachricht</h2><p>" + nachricht + "</p>";
   seite += "<form action='/nachricht' method='post'><input name='text' maxlength='40' placeholder='Hier könnte dein Text stehen'><button>Senden</button></form>";  
-  seite += "<p><a href='/weiter'>Weiter</a> | <a href='/start'>Zur ersten Seite</a></p>";   // Display umschalten
+  seite += "<p><a href='/weiter'>Weiter</a> | <a href='/start'>Zur ersten Seite</a> | <a href='/ueber'>Über diese Box</a></p>";
+  seite += "</body></html>";
+  server.send(200, "text/html", seite);
+}
+// ---------- Seite /ueber ----------
+void sendeUeber() {
+  String seite = "<!DOCTYPE html><html><head>";
+  seite += "<meta charset='utf-8'>";
+  seite += "<meta name='viewport' content='width=device-width'>";
+  seite += "<title>Über diese Box</title></head><body>";
+  seite += R"(<h1>Über diese Box</h1>
+<p>Die Wetterstation aus dem Kaufhaus bietet keine smarten Features, wie die Automatisierung gegen Schimmelbefall. Dieser entsteht bei einer erhöhten Luftfeuchtigkeit. Die Box soll dies vorbeugen, indem sie eine automatisierte Warnung an den Nutzer ausgibt. Insbesondere junge Leute mit wenig Feingefühl für bevorstehenden Schimmelbefall profitieren von dieser Eigenschaft.</p>
+<h2>Ziele</h2>
+<ul>
+<li>Meldung bei Schimmelgefahr</li>
+<li>WLAN Anbindung zur Wetterabfrage</li>
+<li>spezifischer Lüftungsvorschlag</li>
+</ul>
+<p><a href="/">Zurück zu den Messwerten</a></p>)";
   seite += "</body></html>";
   server.send(200, "text/html", seite);
 }
@@ -150,32 +164,18 @@ void setup() {
   if (!aht.begin())     Serial.println("AHT20 meldet sich nicht (0x38)");
   if (!bmp.begin(0x77)) Serial.println("BMP280 meldet sich nicht (0x77)");
 
-  // ---------- ins WLAN ----------
-  WiFi.mode(WIFI_STA);
-  WiFi.begin(WLAN_NAME, WLAN_PASSWORT);
-  WiFi.setTxPower(WIFI_POWER_8_5dBm);   // bei meiner Platine klappt die Verbindung nur so
-
-  Serial.print("Verbinde mit ");
-  Serial.println(WLAN_NAME);
-  unsigned long start = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - start < 20000) {
-    delay(500);
-    Serial.print(".");
-  }
-  Serial.println();
-
-  if (WiFi.status() == WL_CONNECTED) {
-    Serial.print("Adresse: http://");
-    Serial.println(WiFi.localIP());
-  } else {
-    Serial.println("Keine Verbindung - WLAN-Name und Passwort in zugangsdaten.h pruefen");
-  }
+  // ---------- eigenes WLAN der Box ----------
+  WiFi.mode(WIFI_AP);
+  WiFi.softAP(BOX_WLAN_NAME, BOX_WLAN_PASSWORT);
+  Serial.print("Eigenes WLAN offen, Adresse: http://");
+  Serial.println(WiFi.softAPIP());
 
   // ---------- Webserver starten ----------
   server.on("/", sendeSeite);          // Adresse "/" -> Funktion sendeSeite
   server.on("/weiter", naechsteSeite);
   server.on("/start", ersteSeite);
   server.on("/nachricht", HTTP_POST, nimmNachricht);
+  server.on("/ueber", sendeUeber);
   server.begin();
 
   messen();
